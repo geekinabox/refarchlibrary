@@ -34,14 +34,14 @@ A globally distributed, active-active enterprise web application built entirely 
 
 ### AWS: Event-Driven Ingestion & Enriched Storage
 
-An event-driven data pipeline for high-volume ingestion, enrichment, and durable storage on AWS. Designed for workloads where incoming data must be validated, transformed, enriched against reference sources, and persisted in a queryable format.
+A serverless document intake and AI-enrichment pipeline that transforms raw, unstructured payloads (PDFs, scanned images, forms, invoices, medical records) into structured, validated business data. Queue-mediated backpressure decouples bursty uploads from processing, async AI job models remove Lambda timeout constraints, and human-in-the-loop routing catches low-confidence extractions before they reach systems of record.
 
 | | |
 |---|---|
-| **Pattern** | Event-driven ingestion pipeline with enrichment stages |
-| **Key services** | *(See architecture documents for full service listing)* |
-| **Runtime** | *(See architecture documents)* |
-| **IaC** | *(See architecture documents)* |
-| **Use case** | Log ingestion, IoT telemetry pipelines, ETL streaming, event-sourced data lakes |
+| **Pattern** | Event-driven, queue-mediated document ingestion + AI enrichment |
+| **Key services** | S3 (SSE-KMS), EventBridge, Lambda (Node.js/ARM64), SQS, ECS Fargate, DynamoDB, Textract, Comprehend Medical, Bedrock, Amazon A2I |
+| **Runtime** | Node.js 18.x (Lambda ingress), containerized consumers on ECS Fargate (ARM64) |
+| **IaC** | Terraform 1.5+ |
+| **Use cases** | Insurance claims & FNOL processing, accounts payable automation, HIPAA-compliant healthcare intake, loan & mortgage origination, logistics freight documentation |
 
 [Business Overview](architectures/aws/aws-architecture-event-driven-ingestion-enriched-storage/OVERVIEW.md) · [Technical Architecture](architectures/aws/aws-architecture-event-driven-ingestion-enriched-storage/ARCHITECTURE.md)
