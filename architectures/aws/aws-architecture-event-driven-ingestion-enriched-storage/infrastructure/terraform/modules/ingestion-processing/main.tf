@@ -22,6 +22,24 @@ resource "aws_cloudwatch_log_group" "consumer" {
   tags              = var.tags
 }
 
+resource "aws_secretsmanager_secret" "consumer_config" {
+  name                    = "${var.project_name}-${var.environment}-consumer-config"
+  description             = "Business configuration and workflow references for the processing consumer"
+  kms_key_id              = var.kms_key_id
+  recovery_window_in_days = var.secret_recovery_window
+  tags                    = var.tags
+}
+
+resource "aws_secretsmanager_secret_version" "consumer_config" {
+  secret_id = aws_secretsmanager_secret.consumer_config.id
+  secret_string = jsonencode({
+    A2I_FLOW_DEFINITION_ARN        = var.a2i_flow_definition_arn
+    CONFIDENCE_THRESHOLD_CRITICAL  = var.confidence_threshold_critical
+    CONFIDENCE_THRESHOLD_SECONDARY = var.confidence_threshold_secondary
+    CONFIDENCE_THRESHOLD_LOW       = var.confidence_threshold_low
+  })
+}
+
 resource "aws_ecs_task_definition" "consumer" {
   family                   = "${var.project_name}-${var.environment}-processing-consumer"
   execution_role_arn       = aws_iam_role.consumer_execution.arn
@@ -31,14 +49,24 @@ resource "aws_ecs_task_definition" "consumer" {
   cpu                      = var.consumer_cpu
   memory                   = var.consumer_memory
 
+  ephemeral_storage {
+    size_in_gib = var.consumer_ephemeral_storage_gb
+  }
+
   container_definitions = jsonencode([
     {
-      name              = "consumer"
-      image             = var.container_image
-      essential         = true
-      cpu               = var.consumer_cpu
-      memory            = var.consumer_memory
-      memoryReservation = var.consumer_memory
+      name                   = "consumer"
+      image                  = var.container_image
+      essential              = true
+      cpu                    = var.consumer_cpu
+      memory                 = var.consumer_memory
+      memoryReservation      = var.consumer_memory
+      user                   = "nobody"
+      readonlyRootFilesystem = true
+
+      linuxParameters = {
+        initProcessEnabled = true
+      }
 
       environment = [
         { name = "LANDING_BUCKET", value = var.landing_bucket_id },
@@ -48,9 +76,25 @@ resource "aws_ecs_task_definition" "consumer" {
         { name = "EVENT_BUS_NAME", value = var.event_bus_name },
         { name = "KMS_KEY_ID", value = var.kms_key_id },
         { name = "CORRELATION_NS", value = var.project_name },
-        { name = "CONFIDENCE_THRESHOLD_CRITICAL", value = var.confidence_threshold_critical },
-        { name = "CONFIDENCE_THRESHOLD_SECONDARY", value = var.confidence_threshold_secondary },
-        { name = "CONFIDENCE_THRESHOLD_LOW", value = var.confidence_threshold_low },
+      ]
+
+      secrets = [
+        {
+          name      = "CONFIDENCE_THRESHOLD_CRITICAL"
+          valueFrom = "${aws_secretsmanager_secret.consumer_config.arn}:CONFIDENCE_THRESHOLD_CRITICAL::"
+        },
+        {
+          name      = "CONFIDENCE_THRESHOLD_SECONDARY"
+          valueFrom = "${aws_secretsmanager_secret.consumer_config.arn}:CONFIDENCE_THRESHOLD_SECONDARY::"
+        },
+        {
+          name      = "CONFIDENCE_THRESHOLD_LOW"
+          valueFrom = "${aws_secretsmanager_secret.consumer_config.arn}:CONFIDENCE_THRESHOLD_LOW::"
+        },
+        {
+          name      = "A2I_FLOW_DEFINITION_ARN"
+          valueFrom = "${aws_secretsmanager_secret.consumer_config.arn}:A2I_FLOW_DEFINITION_ARN::"
+        },
       ]
 
       logConfiguration = {
@@ -227,7 +271,7 @@ resource "aws_iam_role" "consumer_task" {
 
 resource "aws_iam_policy" "consumer_execution" {
   name        = "${var.project_name}-${var.environment}-consumer-exec-policy"
-  description = "Policy for Fargate consumer execution role (ECR pull, CloudWatch logs)"
+  description = "Policy for Fargate consumer execution role (ECR pull, CloudWatch logs, Secrets Manager)"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -251,6 +295,14 @@ resource "aws_iam_policy" "consumer_execution" {
           "logs:PutLogEvents",
         ]
         Resource = ["${aws_cloudwatch_log_group.consumer.arn}:*"]
+      },
+      {
+        Sid    = "SecretsManager"
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:GetSecretValue",
+        ]
+        Resource = [aws_secretsmanager_secret.consumer_config.arn]
       },
     ]
   })

@@ -47,3 +47,8 @@ output "consumer_failure_alarm_arn" {
   description = "CloudWatch alarm ARN for consumer task failure"
   value       = aws_cloudwatch_metric_alarm.consumer_failure.arn
 }
+
+output "consumer_config_secret_arn" {
+  description = "Secrets Manager secret ARN for consumer configuration"
+  value       = aws_secretsmanager_secret.consumer_config.arn
+}

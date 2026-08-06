@@ -92,9 +92,9 @@ Observability: CloudWatch, OpenTelemetry
 - [x] Configure CloudWatch alarms
 
 **Phase 4: Resilience & Security (2 days)**
-- [ ] Apply security contexts (`runAsNonRoot: true`)
-- [ ] Configure resource requests/limits
-- [ ] Implement secret injection
+- [x] Apply security contexts (`runAsNonRoot: true`)
+- [x] Configure resource requests/limits
+- [x] Implement secret injection
 
 ### Validation Criteria:
 - ✅ Throughput: 1000 docs/min at peak
@@ -117,6 +117,28 @@ Observability: CloudWatch, OpenTelemetry
 
 ### Phase 2 Implementation Notes (2026-08-06):
 - **New module** `modules/ingestion-messaging/`: Standard SQS queue + DLQ with `maxReceiveCount=5`, 360s visibility timeout, SSE-KMS, CloudWatch alarm on DLQ depth. Queue policy scoped by IAM principal.
+
+### Phase 4 Implementation Notes (2026-08-06):
+- **Security contexts** applied to the Fargate consumer container definition in `modules/ingestion-processing/main.tf`:
+  - `user = "nobody"` — enforces non-root execution, matching the Dockerfile's `USER nobody` directive
+  - `readonlyRootFilesystem = true` — prevents the container from writing to its own filesystem (the consumer is stateless, using S3/DynamoDB for all persistence)
+  - `linuxParameters.initProcessEnabled = true` — enables init process in the container for proper SIGTERM signal handling (critical for the consumer's graceful shutdown/drain logic)
+- **Resource limits** configured in `modules/ingestion-processing/main.tf`:
+  - `ephemeral_storage.size_in_gib = 21` — explicit ephemeral storage allocation for the Fargate task (default 21 GiB as the minimum, configurable via `consumer_ephemeral_storage_gb` variable, range 21-200)
+  - Existing CPU (1024) and memory (2048) at task and container level were already set in Phase 3 — these remain unchanged
+- **Secret injection** implemented via AWS Secrets Manager in `modules/ingestion-processing/main.tf`:
+  - `aws_secretsmanager_secret.consumer_config` — stores business configuration as a JSON object with keys: `A2I_FLOW_DEFINITION_ARN`, `CONFIDENCE_THRESHOLD_CRITICAL`, `CONFIDENCE_THRESHOLD_SECONDARY`, `CONFIDENCE_THRESHOLD_LOW`
+  - Secret is encrypted with the project's existing KMS CMK (`kms_key_id`)
+  - Recovery window set to 7 days (configurable via `secret_recovery_window` variable; set to 0 for immediate deletion in ephemeral environments)
+  - Container definition references secret values via the `secrets` block — ECS resolves and injects them as environment variables at task launch
+  - `confidence_threshold_*` and `A2I_FLOW_DEFINITION_ARN` moved from plain-text `environment` to `secrets`
+  - Infrastructure references (`LANDING_BUCKET`, `ENRICHMENT_QUEUE_URL`, `STATE_TABLE_NAME`, etc.) remain as plain env vars — they are routing identifiers, not sensitive config
+- **IAM update**: Execution role policy (`consumer_execution`) extended with `secretsmanager:GetSecretValue` on the consumer config secret ARN
+- **New variable** `a2i_flow_definition_arn` (default `""`) — when set, the consumer creates A2I human loops for documents routed to `PENDING_REVIEW`; when empty, A2I creation is skipped (logged at info level)
+- **New variable** `consumer_ephemeral_storage_gb` (default `21`) — controls Fargate ephemeral storage size
+- **New variable** `secret_recovery_window` (default `7`) — controls Secrets Manager recovery window in days
+- **New output** `consumer_config_secret_arn` — exposed at both module and environment level for downstream consumption
+- **Consumer app code** (`apps/processing-consumer/index.js`) unchanged — the consumer already reads confidence thresholds and A2I ARN from environment variables via `process.env.*`, so secret injection via ECS `secrets` is transparent
 - **New module** `modules/ingestion-enrichment/`: DynamoDB state table (PAY_PER_REQUEST, GSI on `status+tenant`), Enrichment Lambda (1024 MB, 300s, 50 concurrency cap, `index.handler`), SNS Textract completion topic, dedicated security group.
 - **Updated module** `modules/ingestion-ingress/`: Validation Lambda now uses its own source directory (`apps/validation-lambda/`) and own archive resource. Added `reserved_concurrent_executions`, `state_table_arn`, `textract_sns_topic_arn`, and `validation_lambda_source_dir` variables. IAM policy expanded with DynamoDB, Textract, Comprehend, ComprehendMedical, and SNS permissions.
 - **Lambda source** `apps/validation-lambda/`: Full implementation at `index.js` with magic-byte verification, SHA-256 dedup, correlation ID, sync/async AI dispatch, quarantine logic. Separate `package.json` with Textract/Comprehend/ComprehendMedical SDK dependencies.

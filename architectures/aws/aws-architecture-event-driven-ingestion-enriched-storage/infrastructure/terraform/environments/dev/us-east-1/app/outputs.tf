@@ -87,3 +87,8 @@ output "consumer_failure_alarm_arn" {
   description = "CloudWatch alarm for consumer task failure"
   value       = module.ingestion_processing.consumer_failure_alarm_arn
 }
+
+output "consumer_config_secret_arn" {
+  description = "Secrets Manager secret ARN for consumer business configuration"
+  value       = module.ingestion_processing.consumer_config_secret_arn
+}

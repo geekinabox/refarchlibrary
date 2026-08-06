@@ -129,3 +129,21 @@ variable "alarm_actions" {
   type        = list(string)
   default     = []
 }
+
+variable "a2i_flow_definition_arn" {
+  description = "ARN of the Amazon A2I flow definition for human review tasks. Leave empty to skip A2I human loop creation."
+  type        = string
+  default     = ""
+}
+
+variable "consumer_ephemeral_storage_gb" {
+  description = "Size in GiB for the Fargate task ephemeral storage (21-200 GB)"
+  type        = number
+  default     = 21
+}
+
+variable "secret_recovery_window" {
+  description = "Recovery window in days for Secrets Manager secrets (0 for no recovery, 7-30 for recovery)"
+  type        = number
+  default     = 7
+}
