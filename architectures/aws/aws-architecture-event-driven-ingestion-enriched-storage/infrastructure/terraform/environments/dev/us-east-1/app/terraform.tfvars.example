@@ -1,0 +1,8 @@
+# Environment: dev
+# Usage: terraform -chdir=environments/dev/us-east-1/app plan -var-file=terraform.tfvars
+
+environment          = "dev"
+aws_region           = "us-east-1"
+vpc_id               = "vpc-abcdef01234567890"
+private_subnet_ids   = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
+force_destroy_bucket = true

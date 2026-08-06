@@ -27,9 +27,19 @@ Observability: CloudWatch, OpenTelemetry
 ### Implementation Phases:
 
 **Phase 1: Storage & Ingress (2 days)**
-- [ ] Configure S3 bucket with KMS encryption
-- [ ] Implement presigned URL generation
-- [ ] Setup EventBridge rules with payload filtering
+- [x] Configure S3 bucket with KMS encryption
+  - KMS CMK with auto-rotation, SSE-KMS enforced via bucket policy
+  - Bucket prefixes: `landing/`, `enriched/`, `quarantine/`, `archive/`
+  - Versioning enabled; public access fully blocked; TLS-only policy
+  - Lifecycle: landing → Intelligent-Tiering (30d) → Glacier IR (90d); evidence 90d retention; archive 7yr
+- [x] Implement presigned URL generation
+  - Lambda function URL (AWS_IAM auth) with Node.js 18.x ARM64 runtime
+  - Generates v4 presigned PUT URL with SSE-KMS, tenant prefix, correlation ID
+  - 100 MB size limit enforced; 15-minute URL expiration
+- [x] Setup EventBridge rules with payload filtering
+  - Custom event bus per workload with 90-day archive/replay enabled
+  - Rules: S3 ObjectCreated filtered on `landing/` prefix → Validation Lambda
+  - Oversized object detection → quarantine path with input transformation
 
 **Phase 2: Enrichment Pipeline (3 days)**
 - [ ] Create Validation Lambda with security scanning
@@ -51,6 +61,17 @@ Observability: CloudWatch, OpenTelemetry
 - ✅ Throughput: 1000 docs/min at peak
 - ✅ Resilience: Handle 50x normal load
 - ✅ Security: Zero high-severity vulnerabilities
+
+### Phase 1 Implementation Notes (2026-08-06):
+- **Terraform root**: `infrastructure/terraform/` — shared `versions.tf`, `providers.tf`, `locals.tf`, `variables.tf`, `outputs.tf`
+- **Module** `modules/ingestion-storage/`: KMS key + alias, S3 bucket with versioning/encryption/policy/lifecycle/EventBridge notification
+- **Module** `modules/ingestion-ingress/`: Presigned URL Lambda (Lambda Function URL, AWS_IAM auth), Validation Lambda (EventBridge-triggered, placeholder for Phase 2), EventBridge custom bus + archive + S3 ObjectCreated rules
+- **Environment** `environments/dev/us-east-1/app/`: wires modules, `terraform.tfvars.example` with placeholder VPC/subnet IDs
+- **Lambda source** `apps/presigned-url-lambda/`: `index.js` (presigned URL generator), `validation.js` (stub), `package.json`
+- **TFLint** config at `.tflint.hcl` with AWS ruleset
+- **Tests** scaffold at `tests/storage_test.tf` (module-only validation)
+- **Carry-over for Phase 2**: Validation Lambda needs enrichment business logic, SQS queue integration, AI service integration (Textract/Comprehend), normalized event schema enforcement
+- **Prerequisite for apply**: VPC and subnets must exist; update `terraform.tfvars` with real VPC/subnet IDs before `terraform init`/`plan`
 
 ## 8. AS-BUILT REALITIES & DECISION LOG [STUBBED - FOR CHECKPOINT 2: POST-BUILD]
 
