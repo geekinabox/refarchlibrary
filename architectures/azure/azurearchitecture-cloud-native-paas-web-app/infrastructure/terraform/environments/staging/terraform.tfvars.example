@@ -1,0 +1,41 @@
+# =============================================================================
+# Example terraform.tfvars for staging environment
+# =============================================================================
+# Usage:
+#   1. Copy this file to terraform.tfvars (or provide via -var-file)
+#   2. Replace placeholder values with actual resource names
+# =============================================================================
+
+location           = "eastus"
+secondary_location = "westus"
+
+domain_name = "staging.example.com"
+
+# --- Phase 2: App Service, Cosmos DB, Redis Cache ---
+app_service_sku          = "P1v3"
+app_service_zone_balanced = true
+app_service_min_instances = 3
+dotnet_version           = "8.0"
+
+cosmos_consistency_level        = "Session"
+cosmos_database_name            = "refarchdb"
+cosmos_autoscale_max_throughput = 4000
+
+redis_sku         = "Standard"
+redis_family      = "C"
+redis_capacity    = 2
+redis_eviction_policy = "allkeys-lru"
+
+waf_mode             = "Prevention"
+rate_limit_threshold = 500
+
+health_probe_path            = "/health/ready"
+health_probe_interval_seconds = 30
+
+additional_latency_ms            = 50
+load_balancing_sample_size       = 4
+load_balancing_successful_samples = 2
+
+create_www_record = true
+use_alias_record  = false
+blocked_country_codes = []

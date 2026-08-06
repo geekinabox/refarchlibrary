@@ -1,0 +1,64 @@
+# =============================================================================
+# Example terraform.tfvars for dev environment
+# =============================================================================
+# Usage:
+#   1. Copy this file to terraform.tfvars (or provide via -var-file)
+#   2. Replace placeholder values with actual resource names
+#   3. Run: terraform init && terraform plan
+# =============================================================================
+
+# --- Region Configuration ---
+location           = "eastus"
+secondary_location = "westus"
+
+# --- DNS Configuration ---
+domain_name = "example.com"
+
+# --- Networking ---
+# vnet_address_space              = ["10.0.0.0/16"]
+# vnet_integration_subnet_prefixes = ["10.0.1.0/24"]
+# private_endpoint_subnet_prefixes = ["10.0.2.0/24"]
+
+# --- App Service (Phase 2 - origins now computed from module) ---
+app_service_sku          = "P1v3"
+app_service_zone_balanced = true
+app_service_min_instances = 3
+dotnet_version           = "8.0"
+
+# --- Cosmos DB ---
+cosmos_consistency_level        = "Session"
+cosmos_database_name            = "refarchdb"
+cosmos_autoscale_max_throughput = 4000
+
+# --- Redis Cache ---
+redis_sku         = "Standard"
+redis_family      = "C"
+redis_capacity    = 2
+redis_eviction_policy = "allkeys-lru"
+
+# --- Custom Domain (set to empty string to use Front Door default hostname) ---
+# custom_domain = "app.example.com"
+
+# --- Front Door Origin Host Header (leave empty to default to origin hostname) ---
+# primary_origin_host_header = ""
+
+# --- WAF Configuration ---
+waf_mode             = "Prevention"
+rate_limit_threshold = 300
+
+# --- Health Probes ---
+health_probe_path            = "/health/ready"
+health_probe_interval_seconds = 30
+
+# --- Load Balancing ---
+additional_latency_ms            = 50
+load_balancing_sample_size       = 4
+load_balancing_successful_samples = 2
+
+# --- DNS Records ---
+create_www_record = true
+use_alias_record  = false
+
+# --- Geo-blocking (empty list allows all countries) ---
+# blocked_country_codes = ["KP", "IR"]
+blocked_country_codes = []

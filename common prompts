@@ -1,0 +1,50 @@
+@architectures/aws/aws-architecture-event-driven-ingestion-enriched-storage/plans/architecture-event-driven-ingestion-enriched-storage.md @architectures/aws/aws-architecture-event-driven-ingestion-enriched-storage/plans/aws-event-driven-ingestion-plan.md
+
+I need a high-level GitHub document (C:\Users\geeki\code\refarchlibrary\architectures\aws\aws-architecture-event-driven-ingestion-enriched-storage\OVERVIEW.md) focused on the business value and application positioning. 
+
+Synthesize my initial intent document with the actual implementation in the codebase to answer:
+1. Executive Summary: What is this solution and what problem does it solve?
+2. Target Fit: What specific scenarios or business cases is this built for?
+3. Ideal Audience: Who should use, adopt, or deploy this?
+4. Customization & Extension: How can a business or developer take this architecture and customize/extend it for alternate enterprise use cases?
+
+Format as clean, professional Markdown with clear section headers and bullet points. Do not include deep code snippets here; keep it focused on value and positioning.
+
+
+==========
+
+
+
+Create a detailed ARCHITECTURE.md in same direcctort file that maps the original intent to the implemented code structure.
+
+
+Write a comprehensive, technical-grade ARCHITECTURE.md file directly to disk that serves as an in-depth technical primer for developers building, modifying, or extending this application.
+
+Focus on how the application works as it exists today, its data/control flow, and its extension points.
+
+Structure the file as follows:
+
+1. Technical Overview & Core Paradigm
+   - Concise summary of the architectural pattern (e.g., event-driven, MVC, micro-frontend, serverless pipeline).
+   - Core tech stack dependencies and why they drive the system design.
+
+2. End-to-End System Flow & Visual Diagrams
+   - Generate native ```mermaid flowcharts showing how data and execution flow from user/API trigger through the layers down to storage or external services.
+   - Generate native ```mermaid sequence diagrams illustrating key operations (e.g., authentication flow, main processing pipeline, payload resolution).
+
+3. Deep-Dive Component Architecture
+   - Technical breakdown of primary modules, services, state management, and entry points.
+   - Detail critical data structures, schemas, or internal APIs.
+
+4. Visual Reference & Screenshot Specifications
+   - Include standard Markdown image links (e.g., `![System Topology](./assets/arch-topology.png)`).
+   - Under every image link, add a detailed "Visual Spec" callout box specifying exactly what diagram, dashboard screenshot, or UI state needs to be captured and placed there.
+
+5. Extension Vectors & Customization Guide
+   - Concrete technical guidance on how a developer can customize or re-purpose this code for different business needs.
+   - Highlight exact hook points, interfaces, config files, or module boundaries designed for swapping out logic (e.g., changing database providers, swapping LLM providers, adding custom middleware, or altering business rules).
+
+6. Implementation Notes & Edge Cases
+   - Note any critical design constraints, concurrency considerations, or trade-offs present in the current implementation (referencing original intent briefly only where it clarifies why something was built a certain way).
+
+Save this content directly to `ARCHITECTURE.md` in the project root.
