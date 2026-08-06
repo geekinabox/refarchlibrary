@@ -25,3 +25,26 @@ variable "force_destroy_bucket" {
   type        = bool
   default     = true
 }
+
+variable "consumer_container_image" {
+  description = "ECR container image URI for the processing Fargate consumer"
+  type        = string
+}
+
+variable "consumer_min_capacity" {
+  description = "Minimum number of Fargate consumer tasks"
+  type        = number
+  default     = 1
+}
+
+variable "consumer_max_capacity" {
+  description = "Maximum number of Fargate consumer tasks"
+  type        = number
+  default     = 10
+}
+
+variable "alarm_actions" {
+  description = "ARNs for CloudWatch alarm notifications (SNS topics)"
+  type        = list(string)
+  default     = []
+}

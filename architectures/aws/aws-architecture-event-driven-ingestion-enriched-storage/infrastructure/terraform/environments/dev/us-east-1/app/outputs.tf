@@ -57,3 +57,33 @@ output "textract_sns_topic_arn" {
   description = "SNS topic ARN for Textract async completion"
   value       = module.ingestion_enrichment.textract_sns_topic_arn
 }
+
+output "processing_cluster_name" {
+  description = "ECS cluster name for processing tier"
+  value       = module.ingestion_processing.cluster_name
+}
+
+output "processing_service_name" {
+  description = "ECS service name for processing consumer"
+  value       = module.ingestion_processing.service_name
+}
+
+output "consumer_task_role_arn" {
+  description = "IAM role ARN for the processing consumer task"
+  value       = module.ingestion_processing.consumer_task_role_arn
+}
+
+output "message_age_alarm_arn" {
+  description = "CloudWatch alarm for message age SLA breach"
+  value       = module.ingestion_processing.message_age_alarm_arn
+}
+
+output "auto_accept_rate_alarm_arn" {
+  description = "CloudWatch alarm for auto-accept rate deviation"
+  value       = module.ingestion_processing.auto_accept_rate_alarm_arn
+}
+
+output "consumer_failure_alarm_arn" {
+  description = "CloudWatch alarm for consumer task failure"
+  value       = module.ingestion_processing.consumer_failure_alarm_arn
+}

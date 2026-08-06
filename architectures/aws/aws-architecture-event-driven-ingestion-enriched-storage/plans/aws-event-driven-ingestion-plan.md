@@ -87,9 +87,9 @@ Observability: CloudWatch, OpenTelemetry
   - Outputs extended: `enrichment_queue_url`, `enrichment_dlq_url`, `enrichment_function_name`, `state_table_name`, `textract_sns_topic_arn`
 
 **Phase 3: Core Processing (4 days)**
-- [ ] Develop Fargate consumer with idempotency
-- [ ] Implement auto-accept vs. review logic (confidence check done; A2I integration pending)
-- [ ] Configure CloudWatch alarms
+- [x] Develop Fargate consumer with idempotency
+- [x] Implement auto-accept vs. review logic (confidence check done; A2I integration pending)
+- [x] Configure CloudWatch alarms
 
 **Phase 4: Resilience & Security (2 days)**
 - [ ] Apply security contexts (`runAsNonRoot: true`)
@@ -100,6 +100,20 @@ Observability: CloudWatch, OpenTelemetry
 - ✅ Throughput: 1000 docs/min at peak
 - ✅ Resilience: Handle 50x normal load
 - ✅ Security: Zero high-severity vulnerabilities
+
+### Phase 3 Implementation Notes (2026-08-06):
+- **New module** `modules/ingestion-processing/`: ECS Fargate consumer with ECS cluster (containerInsights enabled), task definition (1 vCPU / 2 GB, ARM64, awsvpc), and service with deployment circuit breaker and rolling update (min 50%, max 200%).
+- **Auto-scaling**: Target tracking on `BacklogPerTask` custom metric — `ApproximateNumberOfMessagesVisible / RunningTaskCount` targets a ratio of 100, with 60s scale-out and 300s scale-in cooldown.
+- **IAM**: Separate execution role (ECR pull + CloudWatch logs) and task role (KMS decrypt, SQS receive/delete, S3 read enriched/, DynamoDB CRUD on state table, EventBridge PutEvents). Task role ARN is exported for optional queue policy binding.
+- **Consumer application** `apps/processing-consumer/`: Node.js 18.x long-running process with SQS long-poll loop (20s wait, batch of 10). Idempotency via DynamoDB GetItem checking terminal states (`VALIDATED`, `REJECTED`, `ARCHIVED`). Business validation checks confidence thresholds per category, required fields (`document_id`, `claim_number`), and field completeness. Routes to `VALIDATED` or `PENDING_REVIEW` state. Emits domain events (`document.validated` or `document.review_required`) to EventBridge. A2I integration via `CreateHumanLoopCommand` when `A2I_FLOW_DEFINITION_ARN` is set. SIGTERM handler drains in-flight messages up to 120s before exit.
+- **CloudWatch alarms** (3 new):
+  - `message_age`: `ApproximateAgeOfOldestMessage` > 600s over 2 evaluation periods (SLA breach)
+  - `auto_accept_rate`: `AutoAcceptRate` (custom `EDIES/Processing` namespace) < 50% over 3 evaluation periods (AI degradation)
+  - `consumer_failure`: `StoppedTaskCount` (ECS/ContainerInsights) > 1 over 2 evaluation periods (unexpected task termination)
+- **Environment updates**: `environments/dev/us-east-1/app/main.tf` now wires `ingestion_processing` module after `ingestion_ingress`. New variables: `consumer_container_image` (required), `consumer_min_capacity` (default 1), `consumer_max_capacity` (default 10), `alarm_actions` (optional SNS topic list). New outputs for cluster name, service name, consumer task role ARN, and all three alarm ARNs.
+- **Test scaffold** `tests/processing_test.tf`: Module-only validation requiring real VPC/subnet IDs for apply. Chains all 5 modules (storage → messaging → enrichment → ingress → processing).
+- **Prerequisite for apply**: Container image must be built and pushed to ECR; set `consumer_container_image` in `terraform.tfvars`. VPC and subnets must exist with ECS-compatible configuration.
+- **Carry-over for Phase 4**: Security contexts (`runAsNonRoot: true`), resource requests/limits, and secret injection for the Fargate consumer not yet configured. A2I flow definition ARN not set — A2I integration is conditional on the `A2I_FLOW_DEFINITION_ARN` environment variable. Human review submission via A2I is implemented but depends on an existing flow definition resource.
 
 ### Phase 2 Implementation Notes (2026-08-06):
 - **New module** `modules/ingestion-messaging/`: Standard SQS queue + DLQ with `maxReceiveCount=5`, 360s visibility timeout, SSE-KMS, CloudWatch alarm on DLQ depth. Queue policy scoped by IAM principal.
