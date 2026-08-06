@@ -33,10 +33,21 @@ resource "azurerm_linux_web_app" "this" {
     }
   }
 
+  app_settings = merge(
+    {
+      "CosmosDb__Endpoint"    = var.cosmos_endpoint
+      "CosmosDb__DatabaseName" = var.cosmos_database_name
+      "ServiceBus__Namespace" = var.service_bus_namespace
+    },
+    var.app_settings,
+  )
+
+  key_vault_reference_identity_id = var.key_vault_uri != null ? azurerm_user_assigned_identity.this.id : null
+
   connection_string {
     name  = "RedisConnection"
     type  = "Custom"
-    value = var.redis_connection_string
+    value = var.key_vault_uri != null ? "@Microsoft.KeyVault(SecretUri=${var.key_vault_uri}secrets/redis-connection-string/)" : var.redis_connection_string
   }
 }
 
@@ -62,10 +73,21 @@ resource "azurerm_linux_web_app_slot" "staging" {
     }
   }
 
+  app_settings = merge(
+    {
+      "CosmosDb__Endpoint"    = var.cosmos_endpoint
+      "CosmosDb__DatabaseName" = var.cosmos_database_name
+      "ServiceBus__Namespace" = var.service_bus_namespace
+    },
+    var.app_settings,
+  )
+
+  key_vault_reference_identity_id = var.key_vault_uri != null ? azurerm_user_assigned_identity.this.id : null
+
   connection_string {
     name  = "RedisConnection"
     type  = "Custom"
-    value = var.redis_connection_string
+    value = var.key_vault_uri != null ? "@Microsoft.KeyVault(SecretUri=${var.key_vault_uri}secrets/redis-connection-string/)" : var.redis_connection_string
   }
 }
 

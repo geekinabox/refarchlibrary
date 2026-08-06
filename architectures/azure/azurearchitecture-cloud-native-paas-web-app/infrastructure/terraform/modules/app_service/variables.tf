@@ -95,3 +95,33 @@ variable "redis_connection_string" {
   default     = ""
   sensitive   = true
 }
+
+variable "cosmos_endpoint" {
+  description = "Cosmos DB account endpoint URI for app settings"
+  type        = string
+  default     = ""
+}
+
+variable "cosmos_database_name" {
+  description = "Cosmos DB database name for app settings"
+  type        = string
+  default     = ""
+}
+
+variable "service_bus_namespace" {
+  description = "Service Bus namespace fully qualified domain name for app settings"
+  type        = string
+  default     = ""
+}
+
+variable "key_vault_uri" {
+  description = "Key Vault URI for Key Vault references in app settings. Null disables Key Vault references"
+  type        = string
+  default     = null
+}
+
+variable "app_settings" {
+  description = "Additional app settings to configure on the web app (merged with defaults)"
+  type        = map(string)
+  default     = {}
+}
