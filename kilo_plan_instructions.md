@@ -1,6 +1,6 @@
 
 
-You are operating in **Planning Mode**. Do not write or generate any implementation code. Your sole task is to analyze the attached/specified architecture specification file and update **Section 7 (Technical Baseline)** within this same file to add a concrete, logically sequenced implementation plan.
+You are operating in **Planning Mode**. Do not write or generate any implementation code. Your sole task is to analyze the attached/specified architecture specification file and create a new [name-]PLAN file withteh content for implementation plan for this architecture add a concrete, logically sequenced implementation plan and task list.
 
 ### Planning Instructions & Governance Constraints
 
@@ -31,8 +31,9 @@ You are operating in **Planning Mode**. Do not write or generate any implementat
 * **Monorepo / Project Topology:** Directory layout and module boundaries matching our Terraform and K8s standards.
 
 
-* **Sequenced Implementation Tasks:** Broken down into major thematic phases (e.g., Phase 1: Storage & Ingress, Phase 2: Enrichment Pipeline, Phase 3: Consumer & Core Logic, Phase 4: Observability & Resilience) with clear dependencies.
+* **Sequenced Implementation Tasks:** Broken down into major thematic phases (e.g., Phase 1: Storage & Ingress, Phase 2: Enrichment Pipeline, Phase 3: Consumer & Core Logic, Phase 4: Observability & Resilience) with clear dependencies.  You can add new phases and order as is appropriate this is just an examples.
+
+create tasks for these phases with [] checkboxes that can be filled later during actual coding 
 
 
-
-Edit this file directly to populate Section 7 with the complete post-planning baseline.
+do not change the prereq intent document
