@@ -12,6 +12,39 @@ module "ingestion_storage" {
   archive_retention_days           = 2557
 }
 
+module "ingestion_messaging" {
+  source = "../../../../modules/ingestion-messaging"
+
+  project_name               = local.project_name
+  environment                = var.environment
+  tags                       = local.common_tags
+  visibility_timeout_seconds = 360
+  max_receive_count          = 5
+  allowed_producer_arns      = []
+  allowed_consumer_arns      = []
+}
+
+module "ingestion_enrichment" {
+  source = "../../../../modules/ingestion-enrichment"
+
+  project_name                   = local.project_name
+  environment                    = var.environment
+  tags                           = local.common_tags
+  landing_bucket_id              = module.ingestion_storage.landing_bucket_id
+  landing_bucket_arn             = module.ingestion_storage.landing_bucket_arn
+  kms_key_arn                    = module.ingestion_storage.kms_key_arn
+  kms_key_id                     = module.ingestion_storage.kms_key_id
+  vpc_id                         = var.vpc_id
+  private_subnet_ids             = var.private_subnet_ids
+  enrichment_queue_url           = module.ingestion_messaging.queue_url
+  enrichment_queue_arn           = module.ingestion_messaging.queue_arn
+  enrichment_lambda_source_dir   = abspath("${path.root}/../../../../apps/enrichment-lambda")
+  pitr_enabled                   = true
+  confidence_threshold_critical  = 0.95
+  confidence_threshold_secondary = 0.85
+  confidence_threshold_low       = 0.70
+}
+
 module "ingestion_ingress" {
   source = "../../../../modules/ingestion-ingress"
 
@@ -24,6 +57,13 @@ module "ingestion_ingress" {
   kms_key_id                      = module.ingestion_storage.kms_key_id
   vpc_id                          = var.vpc_id
   private_subnet_ids              = var.private_subnet_ids
+  enrichment_queue_url            = module.ingestion_messaging.queue_url
+  enrichment_queue_arn            = module.ingestion_messaging.queue_arn
+  state_table_name                = module.ingestion_enrichment.state_table_name
+  state_table_arn                 = module.ingestion_enrichment.state_table_arn
+  textract_sns_topic_arn          = module.ingestion_enrichment.textract_sns_topic_arn
   presigned_url_lambda_source_dir = abspath("${path.root}/../../../../apps/presigned-url-lambda")
+  validation_lambda_source_dir    = abspath("${path.root}/../../../../apps/validation-lambda")
   max_object_size_bytes           = 104857600
+  validation_concurrency_limit    = 100
 }

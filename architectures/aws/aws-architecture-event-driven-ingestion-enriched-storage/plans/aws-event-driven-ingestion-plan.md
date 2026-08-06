@@ -42,14 +42,53 @@ Observability: CloudWatch, OpenTelemetry
   - Oversized object detection → quarantine path with input transformation
 
 **Phase 2: Enrichment Pipeline (3 days)**
-- [ ] Create Validation Lambda with security scanning
-- [ ] Integrate Textract/Comprehend Medical APIs
-- [ ] Implement normalized event schema
-- [ ] Configure SQS queue with DLQ (maxReceiveCount=5)
+- [x] Create Validation Lambda with security scanning
+  - Full `validation-lambda` at `apps/validation-lambda/index.js` (separate from presigned URL source)
+  - Magic-byte/MIME verification against known headers (PDF, TIFF, JPEG, PNG)
+  - Content hash (SHA-256) deduplication with quarantine marker
+  - Correlation ID minting (UUID v4), tenant extraction from key prefix
+  - Initial `RECEIVED` state record written to DynamoDB state table
+  - Sync dispatch: Textract `AnalyzeDocument` (FORMS/TABLES) + Comprehend `DetectPIIEntities` + Comprehend Medical `DetectPHI`
+  - Async dispatch: Textract `StartDocumentAnalysis` for >5 page documents via SNS topic
+  - Quarantine: oversized objects, unsupported extensions, MIME mismatches, duplicates
+  - Environment variables: `STATE_TABLE_NAME`, `TEXTRACT_SNS_TOPIC_ARN`, `ENRICHMENT_QUEUE_URL`
+- [x] Integrate Textract/Comprehend Medical APIs
+  - Validation Lambda: synchronous Textract + synchronous Comprehend/Comprehend Medical for small docs
+  - Validation Lambda: asynchronous Textract + SNS completion topic for multi-page docs
+  - Enrichment Lambda: `GetDocumentAnalysis` pagination for async Textract results
+  - Enrichment Lambda: reads sync results from S3 `enriched/<correlationId>/` evidence store
+  - IAM policies scoped per-Lambda with least privilege (Textract, Comprehend, ComprehendMedical actions)
+  - VPC interface endpoints assumed (no public egress)
+- [x] Implement normalized event schema
+  - JSON Schema v1.0.0 at `schemas/enrichment-event.schema.json`
+  - Canonical structure: `version`, `correlationId`, `timestamp`, `extractedFields`, `piiEntities`, `phiEntities`, `tables`, `forms`, `confidence`, `autoAccept`, `state`, `metadata`
+  - Confidence computed per-category (critical/secondary/low) and overall
+  - Auto-accept threshold evaluation: critical ≥0.95, secondary ≥0.85, low ≥0.70
+  - Normalized event persisted to S3 `enriched/<correlationId>/normalized.json` and published to SQS
+  - SQS message carries only metadata + S3 pointer (`_s3Pointer: true`), never payload body
+- [x] Configure SQS queue with DLQ (maxReceiveCount=5)
+  - New module `modules/ingestion-messaging/`: Standard SQS queue + DLQ
+  - `maxReceiveCount = 5` redrive policy, 14-day message retention
+  - 20-second long polling, 360s visibility timeout (6× p99)
+  - SSE-KMS encryption via alias to ingestion key
+  - Queue policy restricting producer/consumer by IAM principal
+  - CloudWatch alarm on DLQ depth > 0
+- [x] New module `modules/ingestion-enrichment/`:
+  - DynamoDB state table: single-table design, `pk=DOC#<correlationId>`, `sk=META`, GSI on `status+tenant`
+  - PAY_PER_REQUEST billing, PITR enabled, TTL on records, KMS encryption
+  - Enrichment Lambda (Node.js 18.x, ARM64, 1024 MB, 300s timeout, concurrency cap 50)
+  - Lambda VPC-attached with dedicated security group
+  - SNS topic for Textract async completion notifications
+  - IAM role with Textract, Comprehend, ComprehendMedical, S3, DynamoDB, SQS, SNS permissions
+- [x] Wiring update in `environments/dev/us-east-1/app/main.tf`:
+  - `ingestion_messaging` module added before `ingestion_enrichment` and `ingestion_ingress`
+  - `ingestion_enrichment` module wired to storage + messaging outputs
+  - `ingestion_ingress` updated with `validation_lambda_source_dir`, `state_table_name/arn`, `textract_sns_topic_arn`
+  - Outputs extended: `enrichment_queue_url`, `enrichment_dlq_url`, `enrichment_function_name`, `state_table_name`, `textract_sns_topic_arn`
 
 **Phase 3: Core Processing (4 days)**
 - [ ] Develop Fargate consumer with idempotency
-- [ ] Implement auto-accept vs. review logic
+- [ ] Implement auto-accept vs. review logic (confidence check done; A2I integration pending)
 - [ ] Configure CloudWatch alarms
 
 **Phase 4: Resilience & Security (2 days)**
@@ -62,16 +101,17 @@ Observability: CloudWatch, OpenTelemetry
 - ✅ Resilience: Handle 50x normal load
 - ✅ Security: Zero high-severity vulnerabilities
 
-### Phase 1 Implementation Notes (2026-08-06):
-- **Terraform root**: `infrastructure/terraform/` — shared `versions.tf`, `providers.tf`, `locals.tf`, `variables.tf`, `outputs.tf`
-- **Module** `modules/ingestion-storage/`: KMS key + alias, S3 bucket with versioning/encryption/policy/lifecycle/EventBridge notification
-- **Module** `modules/ingestion-ingress/`: Presigned URL Lambda (Lambda Function URL, AWS_IAM auth), Validation Lambda (EventBridge-triggered, placeholder for Phase 2), EventBridge custom bus + archive + S3 ObjectCreated rules
-- **Environment** `environments/dev/us-east-1/app/`: wires modules, `terraform.tfvars.example` with placeholder VPC/subnet IDs
-- **Lambda source** `apps/presigned-url-lambda/`: `index.js` (presigned URL generator), `validation.js` (stub), `package.json`
-- **TFLint** config at `.tflint.hcl` with AWS ruleset
-- **Tests** scaffold at `tests/storage_test.tf` (module-only validation)
-- **Carry-over for Phase 2**: Validation Lambda needs enrichment business logic, SQS queue integration, AI service integration (Textract/Comprehend), normalized event schema enforcement
-- **Prerequisite for apply**: VPC and subnets must exist; update `terraform.tfvars` with real VPC/subnet IDs before `terraform init`/`plan`
+### Phase 2 Implementation Notes (2026-08-06):
+- **New module** `modules/ingestion-messaging/`: Standard SQS queue + DLQ with `maxReceiveCount=5`, 360s visibility timeout, SSE-KMS, CloudWatch alarm on DLQ depth. Queue policy scoped by IAM principal.
+- **New module** `modules/ingestion-enrichment/`: DynamoDB state table (PAY_PER_REQUEST, GSI on `status+tenant`), Enrichment Lambda (1024 MB, 300s, 50 concurrency cap, `index.handler`), SNS Textract completion topic, dedicated security group.
+- **Updated module** `modules/ingestion-ingress/`: Validation Lambda now uses its own source directory (`apps/validation-lambda/`) and own archive resource. Added `reserved_concurrent_executions`, `state_table_arn`, `textract_sns_topic_arn`, and `validation_lambda_source_dir` variables. IAM policy expanded with DynamoDB, Textract, Comprehend, ComprehendMedical, and SNS permissions.
+- **Lambda source** `apps/validation-lambda/`: Full implementation at `index.js` with magic-byte verification, SHA-256 dedup, correlation ID, sync/async AI dispatch, quarantine logic. Separate `package.json` with Textract/Comprehend/ComprehendMedical SDK dependencies.
+- **Lambda source** `apps/enrichment-lambda/`: Full implementation at `index.js` with async Textract result pagination, sync result aggregation from S3, confidence computation, auto-accept evaluation, normalized event construction, S3 evidence write, SQS publish. Separate `package.json`.
+- **Schema** `schemas/enrichment-event.schema.json`: JSON Schema v1.0.0 for the normalized enrichment event contract.
+- **Tests** scaffold at `tests/messaging_test.tf` (module-only validation), `tests/enrichment_test.tf` (module-only validation, requires VPC IDs).
+- **Old stub** `apps/presigned-url-lambda/validation.js` removed — no longer referenced (ingress module now uses `validation-lambda/index.js` with `handler=index.handler`).
+- **Prerequisite for apply**: VPC and subnets must exist; update `terraform.tfvars` with real VPC/subnet IDs before `terraform init`/`plan`. Enrichment test requires real VPC IDs.
+- **Carry-over for Phase 3**: Consumer Fargate service not yet built; A2I integration pending for human review lane; CloudWatch alarms for message age and auto-accept rate deviations not yet configured.
 
 ## 8. AS-BUILT REALITIES & DECISION LOG [STUBBED - FOR CHECKPOINT 2: POST-BUILD]
 

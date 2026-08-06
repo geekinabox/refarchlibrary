@@ -27,3 +27,33 @@ output "validation_function_name" {
   description = "Validation Lambda function name"
   value       = module.ingestion_ingress.validation_function_name
 }
+
+output "enrichment_queue_url" {
+  description = "Enrichment SQS queue URL"
+  value       = module.ingestion_messaging.queue_url
+}
+
+output "enrichment_queue_arn" {
+  description = "Enrichment SQS queue ARN"
+  value       = module.ingestion_messaging.queue_arn
+}
+
+output "enrichment_dlq_url" {
+  description = "Enrichment dead-letter queue URL"
+  value       = module.ingestion_messaging.dlq_url
+}
+
+output "enrichment_function_name" {
+  description = "Enrichment Lambda function name"
+  value       = module.ingestion_enrichment.enrichment_function_name
+}
+
+output "state_table_name" {
+  description = "DynamoDB state table name"
+  value       = module.ingestion_enrichment.state_table_name
+}
+
+output "textract_sns_topic_arn" {
+  description = "SNS topic ARN for Textract async completion"
+  value       = module.ingestion_enrichment.textract_sns_topic_arn
+}

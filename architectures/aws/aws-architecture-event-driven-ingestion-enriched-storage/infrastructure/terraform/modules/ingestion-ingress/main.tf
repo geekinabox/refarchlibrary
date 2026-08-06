@@ -6,6 +6,12 @@ data "archive_file" "presigned_url_lambda" {
   output_path = "${path.module}/.build/presigned-url-lambda.zip"
 }
 
+data "archive_file" "validation_lambda" {
+  type        = "zip"
+  source_dir  = var.validation_lambda_source_dir
+  output_path = "${path.module}/.build/validation-lambda.zip"
+}
+
 resource "aws_cloudwatch_log_group" "presigned_url_lambda" {
   name              = "/aws/lambda/${var.project_name}-${var.environment}-presigned-url"
   retention_in_days = 14
@@ -139,22 +145,25 @@ resource "aws_cloudwatch_log_group" "validation_lambda" {
 }
 
 resource "aws_lambda_function" "validation" {
-  filename         = data.archive_file.presigned_url_lambda.output_path
-  source_code_hash = data.archive_file.presigned_url_lambda.output_base64sha256
-  function_name    = "${var.project_name}-${var.environment}-validation"
-  role             = aws_iam_role.validation_lambda.arn
-  handler          = "validation.handler"
-  runtime          = "nodejs18.x"
-  architectures    = ["arm64"]
-  timeout          = 60
-  memory_size      = 512
+  filename                       = data.archive_file.validation_lambda.output_path
+  source_code_hash               = data.archive_file.validation_lambda.output_base64sha256
+  function_name                  = "${var.project_name}-${var.environment}-validation"
+  role                           = aws_iam_role.validation_lambda.arn
+  handler                        = "index.handler"
+  runtime                        = "nodejs18.x"
+  architectures                  = ["arm64"]
+  timeout                        = 60
+  memory_size                    = 512
+  reserved_concurrent_executions = var.validation_concurrency_limit
 
   environment {
     variables = {
-      LANDING_BUCKET       = var.landing_bucket_id
-      KMS_KEY_ID           = var.kms_key_id
-      ENRICHMENT_QUEUE_URL = var.enrichment_queue_url
-      CORRELATION_NS       = var.project_name
+      LANDING_BUCKET         = var.landing_bucket_id
+      KMS_KEY_ID             = var.kms_key_id
+      STATE_TABLE_NAME       = var.state_table_name
+      ENRICHMENT_QUEUE_URL   = var.enrichment_queue_url
+      TEXTRACT_SNS_TOPIC_ARN = var.textract_sns_topic_arn
+      CORRELATION_NS         = var.project_name
     }
   }
 
@@ -201,22 +210,54 @@ resource "aws_iam_policy" "validation_lambda" {
         Resource = [var.kms_key_arn]
       },
       {
-        Sid    = "S3ReadWrite"
+        Sid    = "S3ReadWriteAll"
         Effect = "Allow"
         Action = [
           "s3:GetObject",
           "s3:PutObject",
           "s3:PutObjectTagging",
+          "s3:CopyObject",
+          "s3:HeadObject",
         ]
         Resource = ["${var.landing_bucket_arn}/*"]
       },
       {
-        Sid    = "SQSEnqueue"
+        Sid    = "DynamoDBWriteReceived"
         Effect = "Allow"
         Action = [
-          "sqs:SendMessage",
+          "dynamodb:PutItem",
+          "dynamodb:GetItem",
         ]
-        Resource = [var.enrichment_queue_arn]
+        Resource = ["${var.state_table_arn}"]
+      },
+      {
+        Sid    = "TextractAccess"
+        Effect = "Allow"
+        Action = [
+          "textract:AnalyzeDocument",
+          "textract:StartDocumentAnalysis",
+          "textract:GetDocumentAnalysis",
+          "textract:DetectDocumentText",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ComprehendAccess"
+        Effect = "Allow"
+        Action = [
+          "comprehend:DetectPIIEntities",
+          "comprehendmedical:DetectPHI",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "SNSAccess"
+        Effect = "Allow"
+        Action = [
+          "sns:ListTopics",
+          "sns:GetTopicAttributes",
+        ]
+        Resource = [var.textract_sns_topic_arn]
       },
       {
         Sid    = "CloudWatchLogs"

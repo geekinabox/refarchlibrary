@@ -33,6 +33,11 @@ output "validation_function_arn" {
   value       = aws_lambda_function.validation.arn
 }
 
+output "validation_function_role_arn" {
+  description = "Validation Lambda IAM role ARN"
+  value       = aws_iam_role.validation_lambda.arn
+}
+
 output "s3_object_created_rule_name" {
   description = "EventBridge rule name for S3 ObjectCreated events"
   value       = aws_cloudwatch_event_rule.s3_object_created.name
