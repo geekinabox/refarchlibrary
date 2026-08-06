@@ -30,8 +30,8 @@ run "validate_event_grid_variables" {
   }
 
   assert {
-    condition     = can(module.event_grid.system_topic_endpoint)
-    error_message = "system_topic_endpoint output is not defined"
+    condition     = can(module.event_grid.system_topic_name)
+    error_message = "system_topic_name output is not defined"
   }
 }
 

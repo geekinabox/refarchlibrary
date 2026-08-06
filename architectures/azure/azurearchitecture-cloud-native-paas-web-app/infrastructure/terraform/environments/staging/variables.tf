@@ -280,3 +280,23 @@ variable "service_bus_max_delivery_count" {
   type        = number
   default     = 10
 }
+
+# ---------------------------------------------------------------------------
+# Dead-Letter Processor
+# ---------------------------------------------------------------------------
+variable "dlq_alert_severity" {
+  description = "Severity level for dead-letter queue monitoring alerts"
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = contains([0, 1, 2, 3, 4], var.dlq_alert_severity)
+    error_message = "Alert severity must be between 0 (Critical) and 4 (Verbose)."
+  }
+}
+
+variable "dlq_blob_count_threshold" {
+  description = "Threshold for dead-letter blob count metric alert"
+  type        = number
+  default     = 100
+}

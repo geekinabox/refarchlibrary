@@ -1,29 +1,32 @@
+using System.Text;
 using Azure.Messaging.ServiceBus;
 using CloudNative.CloudEvents;
 using CloudNative.CloudEvents.SystemTextJson;
-using System.Text;
 
 namespace Contoso.WebApp.Messaging;
 
 public class ServiceBusEventPublisher : IEventPublisher, IAsyncDisposable
 {
+    private readonly ServiceBusClient _client;
     private readonly ServiceBusSender _sender;
-    private static readonly JsonEventFormatter CloudEventFormatter = new();
+    private static readonly JsonEventFormatter Formatter = new();
 
-    public ServiceBusEventPublisher(ServiceBusClient client, IConfiguration configuration)
+    public ServiceBusEventPublisher(ServiceBusClient client)
     {
-        var queueName = configuration["ServiceBus:DomainEventsQueueName"] ?? "domain-events";
-        _sender = client.CreateSender(queueName);
+        _client = client;
+        _sender = client.CreateSender("domain-events");
     }
 
     public async Task PublishAsync(CloudEvent cloudEvent, CancellationToken cancellationToken = default)
     {
-        var json = cloudEvent.Serialize(CloudEventFormatter);
-        var message = new ServiceBusMessage(Encoding.UTF8.GetBytes(json))
+        var formatter = new JsonEventFormatter();
+        var binaryData = formatter.EncodeStructuredModeMessage(cloudEvent, out var contentType);
+
+        var message = new ServiceBusMessage(binaryData)
         {
             MessageId = cloudEvent.Id,
-            Subject = cloudEvent.Subject,
-            ContentType = "application/cloudevents+json"
+            Subject = cloudEvent.Type,
+            ContentType = contentType.ToString(),
         };
 
         await _sender.SendMessageAsync(message, cancellationToken);
@@ -32,5 +35,6 @@ public class ServiceBusEventPublisher : IEventPublisher, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _sender.DisposeAsync();
+        await _client.DisposeAsync();
     }
 }

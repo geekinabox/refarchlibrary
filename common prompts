@@ -1,6 +1,8 @@
-@architectures/aws/aws-architecture-event-driven-ingestion-enriched-storage/plans/architecture-event-driven-ingestion-enriched-storage.md @architectures/aws/aws-architecture-event-driven-ingestion-enriched-storage/plans/aws-event-driven-ingestion-plan.md
+using:
+C:\Users\geeki\code\refarchlibrary\architectures\azure\azurearchitecture-cloud-native-paas-web-app\plans\architecture-cloud-native-paas-web-app.md
+C:\Users\geeki\code\refarchlibrary\architectures\azure\azurearchitecture-cloud-native-paas-web-app\plans\azure-cloud-native-paas-web-app-plan.md
 
-I need a high-level GitHub document (C:\Users\geeki\code\refarchlibrary\architectures\aws\aws-architecture-event-driven-ingestion-enriched-storage\OVERVIEW.md) focused on the business value and application positioning. 
+NUM 1 I need a high-level GitHub document (C:\Users\geeki\code\refarchlibrary\architectures\azure\azurearchitecture-cloud-native-paas-web-app\OVERVIEW.md) focused on the business value and application positioning. 
 
 Synthesize my initial intent document with the actual implementation in the codebase to answer:
 1. Executive Summary: What is this solution and what problem does it solve?
@@ -15,7 +17,7 @@ Format as clean, professional Markdown with clear section headers and bullet poi
 
 
 
-Create a detailed ARCHITECTURE.md in same direcctort file that maps the original intent to the implemented code structure.
+NUM 2 Create a detailed C:\Users\geeki\code\refarchlibrary\architectures\azure\azurearchitecture-cloud-native-paas-web-app\ARCHITECTURE.md in same direcctort file that maps the original intent to the implemented code structure.
 
 
 Write a comprehensive, technical-grade ARCHITECTURE.md file directly to disk that serves as an in-depth technical primer for developers building, modifying, or extending this application.
@@ -47,4 +49,9 @@ Structure the file as follows:
 6. Implementation Notes & Edge Cases
    - Note any critical design constraints, concurrency considerations, or trade-offs present in the current implementation (referencing original intent briefly only where it clarifies why something was built a certain way).
 
-Save this content directly to `ARCHITECTURE.md` in the project root.
+Save this content directly to `C:\Users\geeki\code\refarchlibrary\architectures\azure\azurearchitecture-cloud-native-paas-web-app\ARCHITECTURE.md` in the project root.
+
+==== 
+create or update C:\Users\geeki\code\refarchlibrary\README.MD to be a base file that pulls together the library of all refeerence architecture defined in this prjects.  ref achs are found directly under teh architectures/aws and architectures/azure directories, and shaould have an accompanying overview and architecture md file.  you dont need to look deeper.  
+
+this readme it should start with a summary section describin th eintent of ref arhitectures, and they have a sectoin list each architecture, a brief summary deciriptoin and use case intent, and then a link to the actual overview.md and architecture.md filees for  that architecture

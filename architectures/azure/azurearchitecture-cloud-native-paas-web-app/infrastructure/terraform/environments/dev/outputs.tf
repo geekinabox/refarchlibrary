@@ -139,3 +139,24 @@ output "key_vault_uri" {
   description = "URI of the Key Vault"
   value       = module.key_vault.key_vault_uri
 }
+
+# --- Phase 5 outputs ---
+output "dlq_storage_account_id" {
+  description = "ID of the dead-letter storage account"
+  value       = module.dead_letter_processor.dlq_storage_account_id
+}
+
+output "dlq_storage_account_name" {
+  description = "Name of the dead-letter storage account"
+  value       = module.dead_letter_processor.dlq_storage_account_name
+}
+
+output "event_grid_dead_letter_container_id" {
+  description = "ARM ID of the Event Grid dead-letter storage container"
+  value       = module.dead_letter_processor.event_grid_dead_letter_container_id
+}
+
+output "dlq_metric_alert_id" {
+  description = "ID of the DLQ depth metric alert"
+  value       = module.dead_letter_processor.dlq_metric_alert_id
+}

@@ -175,10 +175,28 @@ module "event_grid" {
   resource_group_name = azurerm_resource_group.regional.name
   tags                = local.common_tags
 
-  source_resource_id    = azurerm_resource_group.regional.id
-  service_bus_queue_id  = module.service_bus.domain_events_queue_id
-  max_delivery_attempts = 10
-  event_ttl             = 1440
+  source_resource_id       = azurerm_resource_group.regional.id
+  service_bus_queue_id     = module.service_bus.domain_events_queue_id
+  dead_letter_container_id = module.dead_letter_processor.event_grid_dead_letter_container_id
+  max_delivery_attempts    = 10
+  event_ttl                = 1440
+}
+
+# Dead-letter processor (DLQ storage, monitoring, alerts)
+module "dead_letter_processor" {
+  source = "../../modules/dead_letter_processor"
+
+  name_prefix         = "${local.name_prefix}-${var.location}"
+  resource_group_name = azurerm_resource_group.regional.name
+  location            = var.location
+  tags                = local.common_tags
+
+  service_bus_namespace_id      = module.service_bus.service_bus_namespace_id
+  managed_identity_principal_id = module.app_service.managed_identity_principal_id
+  alert_severity                = var.dlq_alert_severity
+  dlq_blob_count_threshold      = var.dlq_blob_count_threshold
+  private_endpoint_subnet_id    = azurerm_subnet.private_endpoints.id
+  private_dns_zone_ids          = []
 }
 
 # Key Vault for secret references
@@ -190,9 +208,9 @@ module "key_vault" {
   location            = var.location
   tags                = local.common_tags
 
-  redis_connection_string      = module.redis_cache.redis_cache_connection_string
-  cosmos_endpoint              = module.cosmos.cosmos_account_endpoint
-  cosmos_database_name         = module.cosmos.database_name
+  redis_connection_string       = module.redis_cache.redis_cache_connection_string
+  cosmos_endpoint               = module.cosmos.cosmos_account_endpoint
+  cosmos_database_name          = module.cosmos.database_name
   service_bus_connection_string = module.service_bus.service_bus_namespace_endpoint
 
   private_endpoint_subnet_id = azurerm_subnet.private_endpoints.id
@@ -217,5 +235,12 @@ resource "azurerm_role_assignment" "mi_service_bus_sender" {
 resource "azurerm_role_assignment" "mi_service_bus_receiver" {
   scope                = module.service_bus.service_bus_namespace_id
   role_definition_name = "Azure Service Bus Data Receiver"
+  principal_id         = module.app_service.managed_identity_principal_id
+}
+
+# Managed Identity RBAC: DLQ Storage Blob Data Contributor (for DLQ Processor worker)
+resource "azurerm_role_assignment" "mi_dlq_storage_blob_contributor" {
+  scope                = module.dead_letter_processor.dlq_storage_account_id
+  role_definition_name = "Storage Blob Data Contributor"
   principal_id         = module.app_service.managed_identity_principal_id
 }

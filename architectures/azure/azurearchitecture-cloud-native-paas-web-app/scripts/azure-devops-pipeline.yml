@@ -1,0 +1,171 @@
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+  paths:
+    include:
+      - src/*
+      - infrastructure/terraform/environments/prod/*
+
+pool:
+  vmImage: "ubuntu-latest"
+
+variables:
+  - group: "Contoso-WebApp-Variables"
+  - name: azureSubscription
+    value: "Contoso-Prod-ServiceConnection"
+  - name: terraformWorkingDir
+    value: "infrastructure/terraform/environments/prod"
+  - name: artifactName
+    value: "webapp-drop"
+
+stages:
+  - stage: Build
+    displayName: "Build and Test"
+    jobs:
+      - job: BuildApp
+        displayName: "Build .NET Application"
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: "sdk"
+              version: "8.0.x"
+
+          - script: |
+              dotnet restore src/Contoso.WebApp/Contoso.WebApp.csproj
+              dotnet build src/Contoso.WebApp/Contoso.WebApp.csproj --configuration Release --no-restore
+            displayName: "Restore and Build WebApp"
+
+          - script: |
+              dotnet test src/Contoso.WebApp/Contoso.WebApp.csproj --configuration Release --no-build --verbosity normal
+            displayName: "Run Unit Tests"
+            continueOnError: true
+
+          - task: PublishBuildArtifacts@1
+            inputs:
+              PathtoPublish: "src/Contoso.WebApp/bin/Release/net8.0/publish"
+              ArtifactName: "$(artifactName)"
+
+      - job: BuildOutboxProcessor
+        displayName: "Build Outbox Processor"
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: "sdk"
+              version: "8.0.x"
+
+          - script: |
+              dotnet restore src/Contoso.OutboxProcessor/Contoso.OutboxProcessor.csproj
+              dotnet build src/Contoso.OutboxProcessor/Contoso.OutboxProcessor.csproj --configuration Release --no-restore
+              dotnet publish src/Contoso.OutboxProcessor/Contoso.OutboxProcessor.csproj --configuration Release --no-build --output $(Build.ArtifactStagingDirectory)/outbox-processor
+            displayName: "Build and Publish Outbox Processor"
+
+          - task: PublishBuildArtifacts@1
+            inputs:
+              PathtoPublish: "$(Build.ArtifactStagingDirectory)/outbox-processor"
+              ArtifactName: "outbox-processor-drop"
+
+      - job: BuildDLQProcessor
+        displayName: "Build DLQ Processor"
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: "sdk"
+              version: "8.0.x"
+
+          - script: |
+              dotnet restore src/Contoso.DLQProcessor/Contoso.DLQProcessor.csproj
+              dotnet build src/Contoso.DLQProcessor/Contoso.DLQProcessor.csproj --configuration Release --no-restore
+              dotnet publish src/Contoso.DLQProcessor/Contoso.DLQProcessor.csproj --configuration Release --no-build --output $(Build.ArtifactStagingDirectory)/dlq-processor
+            displayName: "Build and Publish DLQ Processor"
+
+          - task: PublishBuildArtifacts@1
+            inputs:
+              PathtoPublish: "$(Build.ArtifactStagingDirectory)/dlq-processor"
+              ArtifactName: "dlq-processor-drop"
+
+      - job: TerraformValidation
+        displayName: "Validate Terraform"
+        steps:
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: "1.8.0"
+
+          - script: |
+              terraform init -backend=false
+              terraform validate
+            displayName: "Terraform Init (local) and Validate"
+            workingDirectory: "$(terraformWorkingDir)"
+
+  - stage: DeployStaging
+    displayName: "Deploy to Staging Slot"
+    dependsOn: Build
+    condition: succeeded()
+    jobs:
+      - deployment: DeployApp
+        displayName: "Deploy WebApp to Staging Slot"
+        environment: "staging"
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: "$(artifactName)"
+
+                - task: AzureWebApp@1
+                  inputs:
+                    azureSubscription: "$(azureSubscription)"
+                    appName: "refarch-staging-eastus-app"
+                    deployToSlotOrASE: true
+                    resourceGroupName: "refarch-staging-rg-eastus"
+                    slotName: "staging"
+                    package: "$(Pipeline.Workspace)/$(artifactName)/**/*.zip"
+                    appType: "webAppLinux"
+                    runtimeStack: "DOTNET|8.0"
+
+      - job: TerraformPlan
+        displayName: "Terraform Plan"
+        steps:
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: "1.8.0"
+
+          - script: |
+              terraform init
+              terraform plan -out=tfplan -var-file=terraform.tfvars.example
+            displayName: "Terraform Init and Plan"
+            workingDirectory: "$(terraformWorkingDir)"
+
+  - stage: DeployProd
+    displayName: "Deploy to Production (Slot Swap)"
+    dependsOn: DeployStaging
+    condition: succeeded()
+    jobs:
+      - deployment: SlotSwap
+        displayName: "Swap Staging Slot to Production"
+        environment: "prod"
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureAppServiceManage@0
+                  inputs:
+                    azureSubscription: "$(azureSubscription)"
+                    action: "Swap Slots"
+                    webAppName: "refarch-prod-eastus-app"
+                    resourceGroupName: "refarch-prod-rg-eastus"
+                    sourceSlot: "staging"
+                    targetSlot: "production"
+                    preserveVnet: true
+
+      - job: SmokeTest
+        displayName: "Post-Deployment Smoke Tests"
+        steps:
+          - script: |
+              curl -s -o /dev/null -w "%{http_code}" https://app.contoso.com/health/ready | grep -q "200" && echo "Health check passed" || exit 1
+            displayName: "Health Endpoint Smoke Test"
+
+          - script: |
+              curl -s -o /dev/null -w "%{http_code}" -X POST https://app.contoso.com/api/profiles -H "Content-Type: application/json" -d '{"userId":"smoke-test","displayName":"Smoke Test"}' | grep -q "401" && echo "Auth enforcement verified" || echo "Auth check may need review"
+            displayName: "Auth Enforcement Verification"

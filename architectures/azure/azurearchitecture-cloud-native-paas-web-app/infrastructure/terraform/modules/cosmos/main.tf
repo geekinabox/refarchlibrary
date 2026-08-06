@@ -44,7 +44,7 @@ resource "azurerm_cosmosdb_sql_container" "containers" {
   resource_group_name   = azurerm_cosmosdb_account.this.resource_group_name
   account_name          = azurerm_cosmosdb_account.this.name
   database_name         = azurerm_cosmosdb_sql_database.this.name
-  partition_key_paths = [each.value.partition_key_path]
+  partition_key_paths   = [each.value.partition_key_path]
   partition_key_version = each.value.partition_key_version
 
   autoscale_settings {

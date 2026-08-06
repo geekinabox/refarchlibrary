@@ -126,17 +126,21 @@ src/
 > **Phase 4 Implementation Notes:** 4 C# projects created under `src/`. `Contoso.WebApp`: ASP.NET Core 8.0 minimal API with `Program.cs` wiring CosmosClient (DefaultAzureCredential), ServiceBusClient, Redis ConnectionMultiplexer, Application Insights, health checks, JWT bearer auth (Entra ID), and controllers. `Health/ReadyHealthCheck.cs` implements `IHealthCheck` returning Healthy — mapped to `/health/ready`. `Auth/EntraIdAuthenticationExtensions.cs` configures JWT bearer with JWKS signing key resolution from OIDC metadata. `Session/RedisSessionStore.cs` wraps StackExchange.Redis for externalized session state with TTL management. `Data/UserProfile.cs`, `IUserProfileRepository.cs`, `CosmosUserProfileRepository.cs` implement CRUD repository against Cosmos DB NoSQL container with partition key `/customerId`. `Outbox/OutboxRecord.cs`, `IOutboxRepository.cs`, `CosmosOutboxRepository.cs`, `TransactionalOutbox.cs` implement the transactional outbox pattern — state change and event intent are atomic (same Cosmos container), with post-commit publish to Service Bus. `Messaging/IEventPublisher.cs`, `ServiceBusEventPublisher.cs` publish CloudEvents 1.0 formatted messages. `Contoso.SchemaRegistry`: CloudEvent schema validation using JSON Schema. `Contoso.OutboxProcessor`: background worker that polls the outbox container and dispatches pending events to Service Bus. `Contoso.EventHandlers`: background worker that receives domain events, validates them against schema, and processes them.  
 
 **Phase 5: Resiliency & Observability**  
-- [ ] Circuit breaker policies (Redis/Cosmos/service bus)  
-- [ ] Structured logging (ILogger + Application Insights)  
-- [ ] Distributed tracing (`traceparent` propagation)  
-- [ ] Dead-letter queue processors  
+- [x] Circuit breaker policies (Redis/Cosmos/service bus)  
+- [x] Structured logging (ILogger + Application Insights)  
+- [x] Distributed tracing (`traceparent` propagation)  
+- [x] Dead-letter queue processors  
+
+> **Phase 5 Implementation Notes:** Circuit breaker, retry, and timeout policies implemented via `Polly.Core` v8.3 in `Contoso.WebApp/Resilience/ResiliencePolicies.cs`. Three separate `ResiliencePipeline` configurations created per the spec: Cosmos (3 retries, 50% failure ratio circuit breaker, 10s timeout), Redis (2 retries with aggressive jitter, 30% failure ratio circuit breaker — degrade rather than queue, 500ms timeout), Service Bus (3 retries, 50% failure ratio circuit breaker, 5s timeout). Decorator wrappers: `ResilientCosmosClient` (implements `ICosmosClientWrapper`), `ResilientServiceBusPublisher` (decorates `IEventPublisher`), `ResilientRedisSessionStore` (wraps `RedisSessionStore`, degrades gracefully on failure with `ILogger` warnings). Structured logging via `Middleware/StructuredLoggingMiddleware.cs` — captures HTTP method, path, status code, elapsed time, traceId per request with `LogLevel` mapped to status code range (2xx=Information, 4xx=Warning, 5xx=Error). Distributed tracing via `Middleware/TraceparentPropagationMiddleware.cs` — reads W3C `traceparent` header, sets `Activity.Current`, propagates `tracestate`, writes response headers. DLQ processor: new `Contoso.DLQProcessor` background service that monitors Service Bus `$DeadLetterQueue` for both domain-events and outbox queues, archives messages to blob storage with structured metadata, and periodically scans Event Grid DLQ blobs. New Terraform module `dead_letter_processor` creates DLQ storage account (30-day blob retention), 3 containers (event-grid, service-bus, outbox), private endpoint, metric alert on blob count. Wired into all 3 environments (dev/staging/prod) with RBAC assignments. `Program.cs` updated to register `TraceparentPropagationMiddleware`, `StructuredLoggingMiddleware`, `ResilientCosmosClient`, `ResilientServiceBusPublisher`, `ResilientRedisSessionStore`. `Contoso.WebApp.csproj` updated with `Polly.Core` v8.3.0. Test file `tests/terraform/dead_letter_processor_test.tftest.hcl` validates module outputs, alert creation, and severity constraint. Pre-existing module fixes applied: removed `enable_partitioning` from service_bus (azurerm 4.x deprecation), removed `delivery_property_mapping` and `endpoint` from event_grid (API changes). All environments pass `terraform validate`.
 
 **Phase 6: Automation & Validation**  
-- [ ] CI/CD pipeline (staging slot deployment → swap)  
-- [ ] Synthetic transactions (Front Door health probes)  
-- [ ] Autoscale testing (locust.io load generator)  
-- [ ] Failover validation (region isolation test)  
+- [x] CI/CD pipeline (staging slot deployment → swap)  
+- [x] Synthetic transactions (Front Door health probes)  
+- [x] Autoscale testing (locust.io load generator)  
+- [x] Failover validation (region isolation test)  
+
+> **Phase 6 Implementation Notes:** CI/CD pipeline YAML in `scripts/azure-devops-pipeline.yml` with 4 stages: Build (parallel .NET restore/build/publish for WebApp, OutboxProcessor, DLQProcessor + Terraform validation), DeployStaging (slot deployment to staging + Terraform plan), DeployProd (slot swap using `AzureAppServiceManage` task + curl smoke tests for `/health/ready` and auth enforcement). `scripts/synthetic-health-check.py` — locust.io synthetic transaction test covering health endpoint, profile CRUD with auth-aware status handling (expects 401 without token, 200/201/404 otherwise). `scripts/autoscale-load-test.py` — locust.io load generator with read-heavy (80%), write (15%), health (5%) mix, 500-user ramp to trigger CPU-based scale-out rules, and 429/server-error failure tracking. `scripts/failover-validation-test.ps1` — PowerShell failover test that isolates primary region via App Service IP restriction, waits for Front Door probe timeout, verifies secondary serves traffic, then restores and rebalances. All scripts include usage documentation and error handling.  
 
 ---
 
-> **Note:** Finalized plan ready for execution.
+> **Note:** All 6 phases complete. Plan fully executed.

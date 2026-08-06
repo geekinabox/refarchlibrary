@@ -35,9 +35,9 @@ resource "azurerm_linux_web_app" "this" {
 
   app_settings = merge(
     {
-      "CosmosDb__Endpoint"    = var.cosmos_endpoint
+      "CosmosDb__Endpoint"     = var.cosmos_endpoint
       "CosmosDb__DatabaseName" = var.cosmos_database_name
-      "ServiceBus__Namespace" = var.service_bus_namespace
+      "ServiceBus__Namespace"  = var.service_bus_namespace
     },
     var.app_settings,
   )
@@ -75,9 +75,9 @@ resource "azurerm_linux_web_app_slot" "staging" {
 
   app_settings = merge(
     {
-      "CosmosDb__Endpoint"    = var.cosmos_endpoint
+      "CosmosDb__Endpoint"     = var.cosmos_endpoint
       "CosmosDb__DatabaseName" = var.cosmos_database_name
-      "ServiceBus__Namespace" = var.service_bus_namespace
+      "ServiceBus__Namespace"  = var.service_bus_namespace
     },
     var.app_settings,
   )

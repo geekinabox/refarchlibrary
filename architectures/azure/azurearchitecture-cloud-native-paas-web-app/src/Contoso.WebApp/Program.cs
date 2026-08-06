@@ -2,7 +2,9 @@ using Contoso.WebApp.Auth;
 using Contoso.WebApp.Data;
 using Contoso.WebApp.Health;
 using Contoso.WebApp.Messaging;
+using Contoso.WebApp.Middleware;
 using Contoso.WebApp.Outbox;
+using Contoso.WebApp.Resilience;
 using Contoso.WebApp.Session;
 using Azure.Identity;
 using Azure.Messaging.ServiceBus;
@@ -25,49 +27,57 @@ var cosmosEndpoint = builder.Configuration["CosmosDb:Endpoint"]
 var cosmosDatabaseName = builder.Configuration["CosmosDb:DatabaseName"]
     ?? throw new InvalidOperationException("CosmosDb:DatabaseName is not configured");
 
-builder.Services.AddSingleton(_ =>
-{
-    return new CosmosClient(
-        accountEndpoint: cosmosEndpoint,
-        tokenCredential: new DefaultAzureCredential(),
-        clientOptions: new CosmosClientOptions
+var cosmosClient = new CosmosClient(
+    accountEndpoint: cosmosEndpoint,
+    tokenCredential: new DefaultAzureCredential(),
+    clientOptions: new CosmosClientOptions
+    {
+        SerializerOptions = new CosmosSerializationOptions
         {
-            SerializerOptions = new CosmosSerializationOptions
-            {
-                PropertyNamingPolicy = CosmosPropertyNamingPolicy.CamelCase
-            },
-            ApplicationName = "Contoso.WebApp",
-            ConnectionMode = ConnectionMode.Direct
-        });
-});
+            PropertyNamingPolicy = CosmosPropertyNamingPolicy.CamelCase
+        },
+        ApplicationName = "Contoso.WebApp",
+        ConnectionMode = ConnectionMode.Direct
+    });
+
+builder.Services.AddSingleton(cosmosClient);
+
+var cosmosWrapper = new ResilientCosmosClient(cosmosClient, ResiliencePolicies.CosmosPipeline);
+builder.Services.AddSingleton<ICosmosClientWrapper>(cosmosWrapper);
 
 builder.Services.AddSingleton<IUserProfileRepository>(sp =>
 {
-    var client = sp.GetRequiredService<CosmosClient>();
-    return new CosmosUserProfileRepository(client, cosmosDatabaseName);
+    var wrapper = sp.GetRequiredService<ICosmosClientWrapper>();
+    return new CosmosUserProfileRepository(wrapper.InnerClient, cosmosDatabaseName);
 });
 
 var sbNamespace = builder.Configuration["ServiceBus:Namespace"];
 if (!string.IsNullOrEmpty(sbNamespace))
 {
-    builder.Services.AddSingleton(_ =>
-    {
-        var fullyQualifiedNamespace = $"{sbNamespace}.servicebus.windows.net";
-        return new ServiceBusClient(
-            fullyQualifiedNamespace: fullyQualifiedNamespace,
-            credential: new DefaultAzureCredential());
-    });
+    var fullyQualifiedNamespace = $"{sbNamespace}.servicebus.windows.net";
+    var sbClient = new ServiceBusClient(
+        fullyQualifiedNamespace: fullyQualifiedNamespace,
+        credential: new DefaultAzureCredential());
 
-    builder.Services.AddSingleton<IEventPublisher, ServiceBusEventPublisher>();
+    builder.Services.AddSingleton(sbClient);
+
+    var innerPublisher = new ServiceBusEventPublisher(sbClient);
+    var resilientPublisher = new ResilientServiceBusPublisher(innerPublisher, ResiliencePolicies.ServiceBusPipeline);
+    builder.Services.AddSingleton<IEventPublisher>(resilientPublisher);
 }
 
 var redisConnectionString = builder.Configuration.GetConnectionString("RedisConnection");
 if (!string.IsNullOrEmpty(redisConnectionString))
 {
-    builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
-        ConnectionMultiplexer.Connect(redisConnectionString));
+    var multiplexer = ConnectionMultiplexer.Connect(redisConnectionString);
+    builder.Services.AddSingleton<IConnectionMultiplexer>(multiplexer);
 
-    builder.Services.AddSingleton<RedisSessionStore>();
+    var redisStore = new RedisSessionStore(multiplexer);
+    var resilientRedis = new ResilientRedisSessionStore(
+        redisStore,
+        ResiliencePolicies.RedisPipeline,
+        builder.Services.BuildServiceProvider().GetRequiredService<ILogger<ResilientRedisSessionStore>>());
+    builder.Services.AddSingleton(resilientRedis);
 }
 
 builder.Services.AddSingleton<TransactionalOutbox>();
@@ -75,6 +85,10 @@ builder.Services.AddSingleton<TransactionalOutbox>();
 builder.Services.AddControllers();
 
 var app = builder.Build();
+
+app.UseTraceparentPropagation();
+
+app.UseStructuredLogging();
 
 app.UseAuthentication();
 app.UseAuthorization();

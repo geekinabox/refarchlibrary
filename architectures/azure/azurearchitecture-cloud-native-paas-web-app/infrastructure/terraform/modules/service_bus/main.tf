@@ -12,39 +12,36 @@ resource "azurerm_servicebus_namespace" "this" {
 }
 
 resource "azurerm_servicebus_queue" "domain_events" {
-  name                  = "domain-events"
-  namespace_id          = azurerm_servicebus_namespace.this.id
-  enable_partitioning   = false
-  lock_duration         = "PT30S"
-  max_delivery_count    = var.max_delivery_count
+  name                                 = "domain-events"
+  namespace_id                         = azurerm_servicebus_namespace.this.id
+  lock_duration                        = "PT30S"
+  max_delivery_count                   = var.max_delivery_count
   dead_lettering_on_message_expiration = true
 
-  requires_duplicate_detection = true
+  requires_duplicate_detection            = true
   duplicate_detection_history_time_window = "PT30S"
 
   default_message_ttl = var.message_ttl
 }
 
 resource "azurerm_servicebus_queue" "outbox" {
-  name                  = "outbox"
-  namespace_id          = azurerm_servicebus_namespace.this.id
-  enable_partitioning   = false
-  lock_duration         = "PT30S"
-  max_delivery_count    = 5
+  name                                 = "outbox"
+  namespace_id                         = azurerm_servicebus_namespace.this.id
+  lock_duration                        = "PT30S"
+  max_delivery_count                   = 5
   dead_lettering_on_message_expiration = true
 
-  requires_duplicate_detection = true
+  requires_duplicate_detection            = true
   duplicate_detection_history_time_window = "PT30S"
 
   default_message_ttl = "P1D"
 }
 
 resource "azurerm_servicebus_topic" "domain_events" {
-  name                  = "domain-events"
-  namespace_id          = azurerm_servicebus_namespace.this.id
-  enable_partitioning   = false
+  name         = "domain-events"
+  namespace_id = azurerm_servicebus_namespace.this.id
 
-  requires_duplicate_detection = true
+  requires_duplicate_detection            = true
   duplicate_detection_history_time_window = "PT30S"
 
   default_message_ttl = var.message_ttl
