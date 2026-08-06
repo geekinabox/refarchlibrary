@@ -108,3 +108,34 @@ output "private_endpoint_subnet_id" {
   description = "ID of the private endpoint subnet"
   value       = azurerm_subnet.private_endpoints.id
 }
+
+# --- Phase 3 outputs ---
+output "service_bus_namespace_id" {
+  description = "ID of the Service Bus namespace"
+  value       = module.service_bus.service_bus_namespace_id
+}
+
+output "service_bus_domain_events_queue" {
+  description = "Name of the domain events queue"
+  value       = module.service_bus.domain_events_queue_name
+}
+
+output "service_bus_outbox_queue" {
+  description = "Name of the outbox queue"
+  value       = module.service_bus.outbox_queue_name
+}
+
+output "event_grid_system_topic_id" {
+  description = "ID of the Event Grid system topic"
+  value       = module.event_grid.system_topic_id
+}
+
+output "key_vault_id" {
+  description = "ID of the Key Vault"
+  value       = module.key_vault.key_vault_id
+}
+
+output "key_vault_uri" {
+  description = "URI of the Key Vault"
+  value       = module.key_vault.key_vault_uri
+}

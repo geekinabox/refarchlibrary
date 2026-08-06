@@ -259,3 +259,23 @@ variable "blocked_country_codes" {
   type        = list(string)
   default     = []
 }
+
+# ---------------------------------------------------------------------------
+# Service Bus
+# ---------------------------------------------------------------------------
+variable "service_bus_capacity" {
+  description = "Capacity (messaging units) for Service Bus Premium"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = contains([1, 2, 4, 8, 16], var.service_bus_capacity)
+    error_message = "Service Bus Premium capacity must be 1, 2, 4, 8, or 16 messaging units."
+  }
+}
+
+variable "service_bus_max_delivery_count" {
+  description = "Maximum delivery count before dead-lettering for Service Bus queues"
+  type        = number
+  default     = 10
+}

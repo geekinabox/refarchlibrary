@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Contoso.SchemaRegistry</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CloudNative.CloudEvents" Version="2.7.0" />
+    <PackageReference Include="CloudNative.CloudEvents.SystemTextJson" Version="2.7.0" />
+    <PackageReference Include="JsonSchema.Net" Version="5.5.1" />
+  </ItemGroup>
+
+</Project>

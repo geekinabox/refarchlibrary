@@ -60,6 +60,10 @@ module "app_service" {
   private_endpoint_subnet_id = azurerm_subnet.private_endpoints.id
   private_dns_zone_ids       = []
   redis_connection_string    = module.redis_cache.redis_cache_connection_string
+  cosmos_endpoint            = module.cosmos.cosmos_account_endpoint
+  cosmos_database_name       = module.cosmos.database_name
+  service_bus_namespace      = module.service_bus.service_bus_namespace_fqdn
+  key_vault_uri              = module.key_vault.key_vault_uri
 }
 
 module "cosmos" {
@@ -146,4 +150,72 @@ module "dns_zones" {
 
   create_www_record = var.create_www_record
   use_alias_record  = var.use_alias_record
+}
+
+# Service Bus (Premium, domain events queue + topic)
+module "service_bus" {
+  source = "../../modules/service_bus"
+
+  name_prefix         = "${local.name_prefix}-${var.location}"
+  resource_group_name = azurerm_resource_group.regional.name
+  location            = var.location
+  tags                = local.common_tags
+
+  capacity                   = var.service_bus_capacity
+  max_delivery_count         = var.service_bus_max_delivery_count
+  private_endpoint_subnet_id = azurerm_subnet.private_endpoints.id
+  private_dns_zone_ids       = []
+}
+
+# Event Grid system topic
+module "event_grid" {
+  source = "../../modules/event_grid"
+
+  name_prefix         = local.name_prefix
+  resource_group_name = azurerm_resource_group.regional.name
+  tags                = local.common_tags
+
+  source_resource_id    = azurerm_resource_group.regional.id
+  service_bus_queue_id  = module.service_bus.domain_events_queue_id
+  max_delivery_attempts = 10
+  event_ttl             = 1440
+}
+
+# Key Vault for secret references
+module "key_vault" {
+  source = "../../modules/key_vault"
+
+  name_prefix         = local.name_prefix
+  resource_group_name = azurerm_resource_group.regional.name
+  location            = var.location
+  tags                = local.common_tags
+
+  redis_connection_string      = module.redis_cache.redis_cache_connection_string
+  cosmos_endpoint              = module.cosmos.cosmos_account_endpoint
+  cosmos_database_name         = module.cosmos.database_name
+  service_bus_connection_string = module.service_bus.service_bus_namespace_endpoint
+
+  private_endpoint_subnet_id = azurerm_subnet.private_endpoints.id
+  private_dns_zone_ids       = []
+}
+
+# Managed Identity RBAC: Cosmos DB Data Contributor
+resource "azurerm_role_assignment" "mi_cosmos_data_contributor" {
+  scope                = module.cosmos.cosmos_account_id
+  role_definition_name = "Cosmos DB Built-in Data Contributor"
+  principal_id         = module.app_service.managed_identity_principal_id
+}
+
+# Managed Identity RBAC: Service Bus Data Sender
+resource "azurerm_role_assignment" "mi_service_bus_sender" {
+  scope                = module.service_bus.service_bus_namespace_id
+  role_definition_name = "Azure Service Bus Data Sender"
+  principal_id         = module.app_service.managed_identity_principal_id
+}
+
+# Managed Identity RBAC: Service Bus Data Receiver
+resource "azurerm_role_assignment" "mi_service_bus_receiver" {
+  scope                = module.service_bus.service_bus_namespace_id
+  role_definition_name = "Azure Service Bus Data Receiver"
+  principal_id         = module.app_service.managed_identity_principal_id
 }

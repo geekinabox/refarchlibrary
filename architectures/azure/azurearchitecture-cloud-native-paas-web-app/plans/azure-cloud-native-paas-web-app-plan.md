@@ -109,17 +109,21 @@ src/
 > **Phase 2 Implementation Notes:** Created 3 new Terraform modules (`app_service`, `cosmos`, `redis_cache`) following the existing `front_door` pattern. `app_service` module: zone-redundant P1v3 plan, Linux web app (.NET 8), staging slot, user-assigned managed identity, VNet integration via delegated subnet, private endpoint, deployment storage account. `cosmos` module: GlobalDocumentDB with multi-region write, Session consistency, autoscale RU/s, database + container with `/customerId` partition key (v2), private endpoint. `redis_cache` module: Standard C2, TLS 1.2 minimum, `allkeys-lru` eviction, private endpoint. All 3 environments (dev/staging/prod) updated: added regional resource groups, VNet + subnets (App Service delegation + private endpoint subnets), module wiring with computed origin hostnames fed into Front Door. Removed placeholder origin hostname variables (`primary_origin_hostname`, `secondary_origin_hostname`) since they are now computed from `module.app_service.app_service_default_hostname`. Added environment variables for App Service SKU, zone balancing, min instances, Cosmos DB consistency/database/throughput, Redis SKU/family/capacity. terraform.tfvars.example files updated. All environments pass `terraform validate`. Test files created: `tests/terraform/app_service_test.tftest.hcl`, `cosmos_test.tftest.hcl`, `redis_cache_test.tftest.hcl`.
 
 **Phase 3: Eventing & Security**  
-- [ ] Create Service Bus namespace + queues (Premium)  
-- [ ] Configure Event Grid system topics + schemas  
-- [ ] Implement Managed Identity RBAC bindings  
-- [ ] Key Vault integration (App Service references)  
+- [x] Create Service Bus namespace + queues (Premium)  
+- [x] Configure Event Grid system topics + schemas  
+- [x] Implement Managed Identity RBAC bindings  
+- [x] Key Vault integration (App Service references)  
+
+> **Phase 3 Implementation Notes:** 3 new Terraform modules (`service_bus`, `event_grid`, `key_vault`) created following existing patterns. `service_bus` module: Premium namespace, domain-events queue with duplicate detection, outbox queue, domain-events topic with integration-handlers subscription, private endpoint. `event_grid` module: system topic with Service Bus queue event subscription, dead-letter storage config, CloudEvents 1.0 delivery property mappings. `key_vault` module: Standard vault with RBAC authorization, purge protection, secrets for Redis connection string, Cosmos DB endpoint/database, Service Bus connection string, private endpoint. `app_service` module updated: added `app_settings`, `key_vault_uri`, `cosmos_endpoint`, `cosmos_database_name`, `service_bus_namespace` variables; Redis connection string uses Key Vault reference via `@Microsoft.KeyVault(SecretUri=...)` when KV is configured; `key_vault_reference_identity_id` set to user-assigned MI. Managed Identity RBAC: `Cosmos DB Built-in Data Contributor`, `Azure Service Bus Data Sender/Receiver`, `Key Vault Secrets User` role assignments added to all 3 environment main.tf files. New module calls (service_bus, event_grid, key_vault) wired in dev/staging/prod with variables and outputs. 3 test files created: `service_bus_test.tftest.hcl`, `event_grid_test.tftest.hcl`, `key_vault_test.tftest.hcl`.
 
 **Phase 4: Core Application Logic**  
-- [ ] Health endpoint (`/health/ready`)  
-- [ ] Authentication middleware (Entra ID)  
-- [ ] Redis session provider  
-- [ ] Cosmos DB repository pattern  
-- [ ] Transactional outbox implementation  
+- [x] Health endpoint (`/health/ready`)  
+- [x] Authentication middleware (Entra ID)  
+- [x] Redis session provider  
+- [x] Cosmos DB repository pattern  
+- [x] Transactional outbox implementation  
+
+> **Phase 4 Implementation Notes:** 4 C# projects created under `src/`. `Contoso.WebApp`: ASP.NET Core 8.0 minimal API with `Program.cs` wiring CosmosClient (DefaultAzureCredential), ServiceBusClient, Redis ConnectionMultiplexer, Application Insights, health checks, JWT bearer auth (Entra ID), and controllers. `Health/ReadyHealthCheck.cs` implements `IHealthCheck` returning Healthy — mapped to `/health/ready`. `Auth/EntraIdAuthenticationExtensions.cs` configures JWT bearer with JWKS signing key resolution from OIDC metadata. `Session/RedisSessionStore.cs` wraps StackExchange.Redis for externalized session state with TTL management. `Data/UserProfile.cs`, `IUserProfileRepository.cs`, `CosmosUserProfileRepository.cs` implement CRUD repository against Cosmos DB NoSQL container with partition key `/customerId`. `Outbox/OutboxRecord.cs`, `IOutboxRepository.cs`, `CosmosOutboxRepository.cs`, `TransactionalOutbox.cs` implement the transactional outbox pattern — state change and event intent are atomic (same Cosmos container), with post-commit publish to Service Bus. `Messaging/IEventPublisher.cs`, `ServiceBusEventPublisher.cs` publish CloudEvents 1.0 formatted messages. `Contoso.SchemaRegistry`: CloudEvent schema validation using JSON Schema. `Contoso.OutboxProcessor`: background worker that polls the outbox container and dispatches pending events to Service Bus. `Contoso.EventHandlers`: background worker that receives domain events, validates them against schema, and processes them.  
 
 **Phase 5: Resiliency & Observability**  
 - [ ] Circuit breaker policies (Redis/Cosmos/service bus)  
